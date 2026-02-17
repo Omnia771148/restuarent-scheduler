@@ -1,0 +1,14 @@
+{
+    "name": "restaurant-scheduler",
+    "version": "1.0.0",
+    "description": "Background service to automate restaurant opening/closing times",
+    "main": "server.js",
+    "scripts": {
+        "start": "node server.js"
+    },
+    "dependencies": {
+        "dotenv": "^16.4.5",
+        "mongoose": "^8.2.0",
+        "node-cron": "^3.0.3"
+    }
+}
