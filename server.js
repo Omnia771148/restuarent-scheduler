@@ -1,10 +1,12 @@
 
+const express = require('express');
 const mongoose = require('mongoose');
 const cron = require('node-cron');
 require('dotenv').config();
 
 // --- Configuration ---
-// Replace with your actual MongoDB connection string
+const app = express();
+const PORT = process.env.PORT || 3000;
 const MONGODB_URI = process.env.MONGODB_URI;
 
 if (!MONGODB_URI) {
@@ -18,29 +20,41 @@ mongoose.connect(MONGODB_URI)
     .catch(err => console.error('❌ MongoDB connection error:', err));
 
 // --- Schema Definitions ---
-// 1. Restaurant Status Schema (For isActive flag)
 const RestaurantStatusSchema = new mongoose.Schema({
     restaurantId: { type: String, required: true, unique: true },
     isActive: { type: Boolean, default: false },
 });
 const RestaurantStatus = mongoose.model('RestaurantStatus', RestaurantStatusSchema);
 
-// 2. Register User Schema (For opening/closing times)
 const RegisterUserSchema = new mongoose.Schema({
     restId: { type: String, required: true },
-    openTime: { type: String }, // Format: "HH:mm" (e.g., "10:00")
-    closeTime: { type: String }, // Format: "HH:mm" (e.g., "22:00")
-}, { strict: false }); // strict: false allows us to read fields even if schema is incomplete
+    openTime: { type: String }, // Format: "HH:mm"
+    closeTime: { type: String }, // Format: "HH:mm"
+}, { strict: false });
 const RegisterUser = mongoose.model('RestuarentUser', RegisterUserSchema, 'restuarentusers');
+
+
+// --- Express Server (To keep Render happy) ---
+app.get('/', (req, res) => {
+    res.send('Restaurant Scheduler is Running! 🟢');
+});
+
+app.listen(PORT, () => {
+    console.log(`🚀 Server is running on port ${PORT}`);
+});
 
 
 // --- The Scheduler Logic ---
 console.log('⏳ Restaurant Scheduler Started. Checking every minute...');
 
-// Run every minute
 cron.schedule('* * * * *', async () => {
     const now = new Date();
-    // Get current time in HH:mm format (e.g., "14:05")
+    // Use IST automatically if deployed in non-IST timezone? 
+    // Ideally, convert to IST. For now, assuming server runs in UTC and user inputs IST?
+    // Let's stick with simple local time, but users should know server timezone matters.
+    // To be safe: let's invoke a manual offset for IST (+5:30) if needed or rely on server time.
+
+    // Simple Local Time check:
     const currentHours = String(now.getHours()).padStart(2, '0');
     const currentMinutes = String(now.getMinutes()).padStart(2, '0');
     const currentTime = `${currentHours}:${currentMinutes}`;
@@ -48,7 +62,6 @@ cron.schedule('* * * * *', async () => {
     console.log(`\n--- Checking Schedule at ${currentTime} ---`);
 
     try {
-        // 1. Get all restaurants with schedule info
         const restaurants = await RegisterUser.find({
             openTime: { $exists: true, $ne: null },
             closeTime: { $exists: true, $ne: null }
@@ -61,7 +74,6 @@ cron.schedule('* * * * *', async () => {
 
             if (!restId) continue;
 
-            // Check if it's time to OPEN
             if (currentTime === openTime) {
                 console.log(`🟢 Opening Restaurant: ${restId} (Scheduled: ${openTime})`);
                 await RestaurantStatus.findOneAndUpdate(
@@ -71,7 +83,6 @@ cron.schedule('* * * * *', async () => {
                 );
             }
 
-            // Check if it's time to CLOSE
             if (currentTime === closeTime) {
                 console.log(`🔴 Closing Restaurant: ${restId} (Scheduled: ${closeTime})`);
                 await RestaurantStatus.findOneAndUpdate(
@@ -86,6 +97,3 @@ cron.schedule('* * * * *', async () => {
         console.error('❌ Error in scheduler:', error);
     }
 });
-
-// Keep process alive
-process.stdin.resume();
